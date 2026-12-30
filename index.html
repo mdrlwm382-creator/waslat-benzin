@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#0b0f17" />
   <title>وصلة بنزين — إدارة البسطة</title>
   <style>
     :root{--bg:#0b0f17;--card:#121826;--card2:#182133;--line:#263248;--txt:#eef2f7;--mut:#9aa8bd;--green:#16a34a;--red:#dc2626;--blue:#2563eb;--amber:#d97706}
@@ -64,6 +65,8 @@
     <div>
       <b>المزامنة السحابية:</b> <span id="syncStatusText" class="mut">وضع محلي (غير مربوط)</span>
       <span class="mut" id="syncRoomLabel"></span>
+      <span class="badge" id="netBadge">أونلاين</span>
+      <span class="badge" id="queueBadge">معلق: 0</span>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn blue" style="padding:7px 11px;font-size:12px" id="openSyncBtn" type="button">إعداد Firebase</button>
@@ -228,12 +231,11 @@
     </div>
 
     <div id="mgrCostEditor" class="box-info" style="margin-top:8px"></div>
-
     <div id="mgrCashEditor" class="box-info" style="margin-top:12px"></div>
 
     <div id="mgrSyncEditor" class="box-info" style="margin-top:12px">
       <div style="font-weight:700;margin-bottom:6px">ربط المزامنة الفورية (Firebase Realtime Database)</div>
-      <div class="mut" style="margin-bottom:8px">الصق إعدادات Firebase JSON هنا، وحدد اسم الغرفة (مثلاً: waslat-benzin-main) ليفتح التطبيق بنفس البيانات عندك وعند الشريك.</div>
+      <div class="mut" style="margin-bottom:8px">لجعل القاعدة لك وحدك: فعّل Email/Password في Firebase Auth واجعل قواعد RTDB تسمح فقط لمعرّفك (auth.uid).</div>
       <label>اسم الغرفة المشتركة (Room ID)</label>
       <input id="fb_room" placeholder="waslat-benzin-main" style="direction:ltr;text-align:left">
       <label>إعدادات Firebase (JSON)</label>
@@ -260,6 +262,7 @@
 <script>
 (function(){
   const KEY = 'waslat_benzin_v13_firebase';
+  const QUEUE_KEY = 'waslat_benzin_pending_ops_v1';
   const PIN = '1234';
   const $ = (id) => document.getElementById(id);
 
@@ -286,6 +289,18 @@
     return memStore || defaultDb();
   }
 
+  function loadQueue(){
+    try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); }
+    catch(_){ return []; }
+  }
+  function saveQueue(q){
+    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch(_){}
+    updateQueueBadge();
+  }
+  function makeOpId(){
+    return (crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2));
+  }
+
   let db = loadDb();
   let discount = 0;
   let mgrUnlocked = false;
@@ -306,10 +321,30 @@
     box._t = setTimeout(()=>{ box.style.display = 'none'; }, 3500);
   }
 
-  function save(){
+  function updateNetBadge(){
+    const b = $('netBadge');
+    if(!b) return;
+    b.textContent = navigator.onLine ? 'أونلاين' : 'أوفلاين';
+    b.className = navigator.onLine ? 'badge sync-on' : 'badge sync-off';
+  }
+  function updateQueueBadge(){
+    const b = $('queueBadge');
+    if(!b) return;
+    const n = loadQueue().length;
+    b.textContent = 'معلق: ' + n;
+    b.className = n > 0 ? 'badge sync-off' : 'badge';
+  }
+
+  function save(opType, payload){
     memStore = db;
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
+    if(opType){
+      const q = loadQueue();
+      q.push({ opId: makeOpId(), opType, payload: payload || null, actor: actor(), at: Date.now() });
+      saveQueue(q);
+    }
     render();
+    flushQueueToFirebase();
   }
 
   function audit(txt){
@@ -394,8 +429,6 @@
     const hasCustomLinePrice = (rawLinePrice !== '' && !isNaN(linePriceNum) && linePriceNum >= 0);
     const linePrice = hasCustomLinePrice ? linePriceNum : listPrice;
 
-    // إذا عدّل المستخدم «ثمن الكمية» للأسفل (مثلاً 2 لتر = 26,000 وعدّلها إلى 20,000) بدون خصم:
-    // الفرق (6,000) يُعتبر ديناً تلقائياً، ويبقى الثمن المرجعي/المبيع محسوبا من السعر الأصلي (26,000) بعد الخصم.
     const priceShortfall = (!forceDebt && hasCustomLinePrice && listPrice > linePrice) ? (listPrice - linePrice) : 0;
     const gross = Math.max(listPrice, linePrice);
     const effectiveDisc = forceDebt ? 0 : Math.min(discount, gross);
@@ -405,15 +438,10 @@
     const paidNum = paidRaw !== '' ? Math.max(0, parseFloat(paidRaw) || 0) : null;
 
     let paid;
-    if(forceDebt){
-      paid = 0;
-    } else if(paidNum !== null){
-      paid = paidNum;
-    } else if(priceShortfall > 0){
-      paid = linePrice;
-    } else {
-      paid = saleAfterDisc;
-    }
+    if(forceDebt) paid = 0;
+    else if(paidNum !== null) paid = paidNum;
+    else if(priceShortfall > 0) paid = linePrice;
+    else paid = saleAfterDisc;
 
     const debt = forceDebt ? saleAfterDisc : Math.max(0, saleAfterDisc - paid);
     const cashIn = Math.min(paid, saleAfterDisc);
@@ -441,10 +469,7 @@
       b.type = 'button';
       b.className = 'chip';
       b.textContent = v + (k === 'gas' ? ' كغ' : ' لتر');
-      b.addEventListener('click', ()=>{
-        $('s_qty').value = v;
-        onQtyChange();
-      });
+      b.addEventListener('click', ()=>{ $('s_qty').value = v; onQtyChange(); });
       box.appendChild(b);
     });
   }
@@ -466,29 +491,22 @@
   function renderDebts(){
     const list = db.debts.filter(d => d.rem > 0);
     const box = $('debtsList');
-    if(!list.length){
-      box.innerHTML = '<div class="mut">لا توجد ديون مفتوحة</div>';
-      return;
-    }
+    if(!list.length){ box.innerHTML = '<div class="mut">لا توجد ديون مفتوحة</div>'; return; }
     box.innerHTML = '';
     list.forEach(d=>{
       const row = document.createElement('div');
       row.className = 'row';
       row.innerHTML = `<div><b>${Math.round(d.rem).toLocaleString()}</b> — ${d.item} (${d.qty}) <span class="mut">${d.note||''}</span></div>`;
       const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn green';
-      btn.style.padding = '6px 10px';
-      btn.textContent = 'تسديد';
+      btn.type = 'button'; btn.className = 'btn green'; btn.style.padding = '6px 10px'; btn.textContent = 'تسديد';
       btn.addEventListener('click', ()=>{
-        const inp = prompt('المبلغ المسدد:', Math.round(d.rem));
-        const amt = parseFloat(inp);
+        const amt = parseFloat(prompt('المبلغ المسدد:', Math.round(d.rem)));
         if(!amt || amt <= 0) return;
         const take = Math.min(d.rem, amt);
         d.rem -= take;
         db.cash += take;
         audit(`تسديد دين ${Math.round(take).toLocaleString()} (${d.note||d.item}) | المتبقي ${Math.round(d.rem).toLocaleString()}`);
-        save();
+        save('debt_pay', { id: d.id, take });
         toast('تم تسديد الدفعة');
       });
       row.appendChild(btn);
@@ -516,10 +534,7 @@
     $('mgrCostEditor').innerHTML = `
       <div style="font-weight:700;margin-bottom:6px">تعديل رأس المال (المتوسط) يدوياً — المدير</div>
       ${Object.entries(db.items).map(([k,v])=>`
-        <div class="row">
-          <span>${v.name}</span>
-          <input id="pr_cost_${k}" type="number" value="${Math.round(v.avgCost)}" style="width:140px">
-        </div>`).join('')}
+        <div class="row"><span>${v.name}</span><input id="pr_cost_${k}" type="number" value="${Math.round(v.avgCost)}" style="width:140px"></div>`).join('')}
       <button class="btn blue" style="width:100%;margin-top:8px" id="saveMgrCosts" type="button">حفظ رأس المال</button>`;
 
     $('saveMgrCosts').addEventListener('click', ()=>{
@@ -531,23 +546,17 @@
           audit(`تعديل رأس مال ${db.items[k].name} من ${oldC.toLocaleString()} إلى ${newC.toLocaleString()}`);
         }
       });
-      save();
+      save('mgr_costs');
       toast('تم حفظ رأس المال');
     });
 
     $('mgrCashEditor').innerHTML = `
       <div style="font-weight:700;margin-bottom:6px">تعيين / تعديل كاش الصندوق (جرد افتتاحي) — المدير</div>
-      <div class="row">
-        <span>كاش الصندوق الحالي</span>
-        <input id="mgr_cash_val" type="number" value="${Math.round(db.cash)}" style="width:160px">
-      </div>
+      <div class="row"><span>كاش الصندوق الحالي</span><input id="mgr_cash_val" type="number" value="${Math.round(db.cash)}" style="width:160px"></div>
       <button class="btn green" style="width:100%;margin-top:8px" id="saveMgrCash" type="button">حفظ كاش الصندوق</button>
       <div style="font-weight:700;margin:14px 0 6px">تعديل كميات المخزون مباشرة (تصفير / جرد) — المدير</div>
       ${Object.entries(db.items).map(([k,v])=>`
-        <div class="row">
-          <span>${v.name}</span>
-          <input id="mgr_stock_${k}" type="number" step="${k==='gas'?'0.01':'0.5'}" value="${v.stock}" style="width:140px">
-        </div>`).join('')}
+        <div class="row"><span>${v.name}</span><input id="mgr_stock_${k}" type="number" step="${k==='gas'?'0.01':'0.5'}" value="${v.stock}" style="width:140px"></div>`).join('')}
       <button class="btn amber" style="width:100%;margin-top:8px" id="saveMgrStock" type="button">حفظ كميات المخزون</button>`;
 
     $('saveMgrCash').addEventListener('click', ()=>{
@@ -556,7 +565,7 @@
       if(isNaN(newCash) || newCash < 0) return toast('أدخل رصيد كاش صحيح', true);
       db.cash = newCash;
       audit(`تعديل كاش الصندوق (جرد افتتاحي) من ${oldCash.toLocaleString()} إلى ${Math.round(newCash).toLocaleString()}`);
-      save();
+      save('mgr_cash');
       toast('تم تحديث كاش الصندوق');
     });
 
@@ -569,7 +578,7 @@
           audit(`تعديل مخزون ${db.items[k].name} مباشرة من ${oldS} إلى ${db.items[k].stock}`);
         }
       });
-      save();
+      save('mgr_stock');
       toast('تم تحديث كميات المخزون');
     });
 
@@ -594,7 +603,7 @@
         const h = db.stockHistory[idx];
         db.stockHistory.splice(idx, 1);
         audit(`حذف جرد ${h.item} (+${h.qty} بمبلغ ${Math.round(h.total).toLocaleString()})`);
-        save();
+        save('del_batch', { id });
         toast('تم حذف الجرد وتسجيله في المراقبة');
       });
     });
@@ -602,6 +611,8 @@
 
   function render(){
     updateRoleBadge();
+    updateNetBadge();
+    updateQueueBadge();
     $('st_fuel').textContent = (Math.round(db.items.fuel.stock * 2) / 2);
     $('st_diesel').textContent = (Math.round(db.items.diesel.stock * 2) / 2);
     $('st_gas').textContent = Number(db.items.gas.stock.toFixed(2));
@@ -632,18 +643,16 @@
     db.profitToday += c.profit;
     db.salesToday += c.saleAfterDisc;
 
+    const note = $('s_note').value.trim();
     if(c.debt > 0){
-      db.debts.push({ id: Date.now() + Math.random(), item: c.it.name, qty: c.qty, rem: c.debt, note: $('s_note').value.trim() });
+      db.debts.push({ id: Date.now() + Math.random(), item: c.it.name, qty: c.qty, rem: c.debt, note });
     }
     audit(`بيع ${c.qty} ${c.it.name} | أصلي ${Math.round(c.gross).toLocaleString()} | خصم ${Math.round(c.effectiveDisc).toLocaleString()} | مبيع ${Math.round(c.saleAfterDisc).toLocaleString()} | كاش ${Math.round(c.cashIn).toLocaleString()}${c.debt>0?' | دين '+Math.round(c.debt).toLocaleString():''}`);
 
-    $('s_qty').value = '';
-    $('s_line_price').value = '';
-    $('s_paid').value = '';
-    $('s_note').value = '';
+    $('s_qty').value = ''; $('s_line_price').value = ''; $('s_paid').value = ''; $('s_note').value = '';
     discount = 0;
     document.querySelectorAll('#disc_chips .chip').forEach((ch,i)=>ch.classList.toggle('on', i===0));
-    save();
+    save('sale', { item: c.k, qty: c.qty, total: c.saleAfterDisc, debt: c.debt, note });
     toast(c.debt > 0 ? `تم البيع وتسجيل ${Math.round(c.debt).toLocaleString()} دين` : 'تم البيع بنجاح');
   }
 
@@ -658,42 +667,20 @@
   document.querySelectorAll('.tab, .subtab').forEach(t=>t.addEventListener('click', ()=>showTab(t.dataset.tab)));
 
   $('mgrBtn').addEventListener('click', ()=>{
-    if(mgrUnlocked){
-      mgrUnlocked = false;
-      audit('قفل وضع المدير');
-      save();
-      showTab('sell');
-      toast('تم قفل وضع المدير');
-      return;
-    }
+    if(mgrUnlocked){ mgrUnlocked = false; audit('قفل وضع المدير'); save(); showTab('sell'); toast('تم قفل وضع المدير'); return; }
     if(!requirePin('دخول المدير')) return;
-    audit('فتح وضع المدير');
-    save();
-    showTab('mgr');
+    audit('فتح وضع المدير'); save(); showTab('mgr');
   });
-
-  $('openMgrFromReport').addEventListener('click', ()=>{
-    if(!requirePin('لوحة المدير والمراقبة')) return;
-    audit('فتح لوحة المدير والمراقبة');
-    save();
-    showTab('mgr');
-  });
-
-  $('lockMgrBtn').addEventListener('click', ()=>{
-    mgrUnlocked = false;
-    audit('قفل وضع المدير');
-    save();
-    showTab('sell');
-  });
+  $('openMgrFromReport').addEventListener('click', ()=>{ if(!requirePin('لوحة المدير والمراقبة')) return; audit('فتح لوحة المدير والمراقبة'); save(); showTab('mgr'); });
+  $('lockMgrBtn').addEventListener('click', ()=>{ mgrUnlocked = false; audit('قفل وضع المدير'); save(); showTab('sell'); });
 
   $('resetBtn').addEventListener('click', ()=>{
     if(!requirePin('تصفير التطبيق')) return;
     if(!confirm('تأكيد تصفير كل البيانات؟')) return;
     const prevLogs = db.logs.slice();
-    db = defaultDb();
-    db.logs = prevLogs;
+    db = defaultDb(); db.logs = prevLogs;
     audit('تصفير كامل لبيانات التطبيق');
-    save();
+    save('reset');
     toast('تم التصفير');
   });
 
@@ -701,7 +688,7 @@
     if(!requirePin('مسح سجل المراقبة')) return;
     if(!confirm('تأكيد مسح سجل المراقبة؟')) return;
     db.logs = [{ txt: '[المدير] تم مسح سجل المراقبة السابق', t: nowStamp() }];
-    save();
+    save('clear_logs');
     toast('تم مسح السجل');
   });
 
@@ -714,14 +701,7 @@
     });
   });
 
-  $('s_item').addEventListener('change', ()=>{
-    $('s_qty').value = '';
-    $('s_line_price').value = '';
-    $('s_paid').value = '';
-    syncSaleMode();
-    renderQuickChips();
-    calcSale();
-  });
+  $('s_item').addEventListener('change', ()=>{ $('s_qty').value = ''; $('s_line_price').value = ''; $('s_paid').value = ''; syncSaleMode(); renderQuickChips(); calcSale(); });
   $('s_qty').addEventListener('input', onQtyChange);
   $('s_line_price').addEventListener('input', onLinePriceChange);
   $('s_paid').addEventListener('input', calcSale);
@@ -735,56 +715,43 @@
     const note = $('c_note').value.trim();
     const label = $('c_type').options[$('c_type').selectedIndex].text;
     if(type === 'deposit') db.cash += amt;
-    else {
-      db.cash -= amt;
-      if(type === 'expense') db.expensesToday += amt;
-    }
+    else { db.cash -= amt; if(type === 'expense') db.expensesToday += amt; }
     audit(`${label} من الكاش: ${Math.round(amt).toLocaleString()} ${note ? '('+note+')' : ''} | الكاش بعد العملية: ${Math.round(db.cash).toLocaleString()}`);
-    $('c_amt').value = '';
-    $('c_note').value = '';
-    save();
+    $('c_amt').value = ''; $('c_note').value = '';
+    save('cash', { type, amt, note });
     toast('تم تنفيذ العملية');
   });
 
   ['b_item','b_qty','b_total','b_source'].forEach(id=>$(id).addEventListener('input', previewBatch));
   $('b_source').addEventListener('change', previewBatch);
   $('doBatch').addEventListener('click', ()=>{
-    const k = $('b_item').value;
-    const it = db.items[k];
-    const src = $('b_source').value;
-    const qty = parseFloat($('b_qty').value) || 0;
-    const tot = parseFloat($('b_total').value) || 0;
+    const k = $('b_item').value; const it = db.items[k]; const src = $('b_source').value;
+    const qty = parseFloat($('b_qty').value) || 0; const tot = parseFloat($('b_total').value) || 0;
     if(qty <= 0) return toast('أدخل الكمية', true);
     if(src === 'cash' && tot <= 0) return toast('أدخل المبلغ الكلي للشراء الجديد', true);
     const effectiveCost = Math.max(0, tot);
     const newQty = it.stock + qty;
-    if(effectiveCost > 0){
-      it.avgCost = ((it.stock * it.avgCost) + effectiveCost) / newQty;
-    }
+    if(effectiveCost > 0) it.avgCost = ((it.stock * it.avgCost) + effectiveCost) / newQty;
     it.stock = k === 'gas' ? Number(newQty.toFixed(2)) : (Math.round(newQty * 2) / 2);
-    if(src === 'cash'){
-      db.cash -= effectiveCost;
-    }
+    if(src === 'cash') db.cash -= effectiveCost;
     const srcLabel = src === 'opening' ? 'موجود سابق/جرد افتتاحي' : 'شراء من الكاش';
     db.stockHistory.unshift({ id: Date.now()+Math.random(), item: it.name, qty, total: effectiveCost, avgAfter: it.avgCost, by: actor(), t: nowStamp(), source: srcLabel });
     audit(`تعبئة مخزون ${it.name} (+${qty}) [${srcLabel}] بمبلغ ${Math.round(effectiveCost).toLocaleString()} | المتوسط الجديد: ${Math.round(it.avgCost).toLocaleString()}`);
-    $('b_qty').value = '';
-    $('b_total').value = '';
+    $('b_qty').value = ''; $('b_total').value = '';
     previewBatch();
-    save();
+    save('batch', { item: k, qty, total: effectiveCost, src });
     toast(src === 'opening' ? 'تمت إضافة الموجود السابق بدون خصم من الكاش' : 'تمت إضافة المخزون وخصمه من الكاش');
   });
 
   $('savePartnerPrices').addEventListener('click', ()=>{
     Object.keys(db.items).forEach(k=>{
-      const oldS = db.items[k].sell;
-      const newS = parseFloat($('psell_'+k).value);
+      const oldS = db.items[k].sell; const newS = parseFloat($('psell_'+k).value);
       if(!isNaN(newS) && newS > 0 && newS !== oldS){
         db.items[k].sell = newS;
         audit(`تعديل سعر مبيع ${db.items[k].name} من ${oldS.toLocaleString()} إلى ${newS.toLocaleString()}`);
       }
     });
-    save();
+    save('prices');
     toast('تم حفظ أسعار المبيع');
   });
 
@@ -792,40 +759,30 @@
     if(!requirePin('تقفيل اليوم')) return;
     if(!confirm('تقفيل اليوم وتصفير عداد اليوم؟')) return;
     audit(`تقفيل اليوم | مبيعات ${Math.round(db.salesToday).toLocaleString()} | مصاريف ${Math.round(db.expensesToday).toLocaleString()} | ربح ${Math.round(db.profitToday).toLocaleString()}`);
-    db.profitToday = 0;
-    db.salesToday = 0;
-    db.expensesToday = 0;
-    save();
+    db.profitToday = 0; db.salesToday = 0; db.expensesToday = 0;
+    save('close_day');
     toast('تم تقفيل اليوم');
   });
 
   $('exportBtn').addEventListener('click', ()=>{
-    audit('تصدير نسخة احتياطية JSON');
-    save();
+    audit('تصدير نسخة احتياطية JSON'); save();
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'waslat-benzin-backup.json';
-    a.click();
+    const a = document.createElement('a'); a.href = url; a.download = 'waslat-benzin-backup.json'; a.click();
     URL.revokeObjectURL(url);
   });
 
   $('importBtn').addEventListener('click', ()=>$('importFile').click());
   $('importFile').addEventListener('change', (e)=>{
-    const file = e.target.files && e.target.files[0];
-    if(!file) return;
+    const file = e.target.files && e.target.files[0]; if(!file) return;
     const reader = new FileReader();
     reader.onload = ()=>{
       try {
-        const parsed = JSON.parse(reader.result);
-        db = Object.assign(defaultDb(), parsed);
+        db = Object.assign(defaultDb(), JSON.parse(reader.result));
         audit(`استيراد نسخة احتياطية (${file.name})`);
-        save();
+        save('import');
         toast('تم استيراد النسخة بنجاح');
-      } catch(_){
-        toast('ملف النسخة غير صالح', true);
-      }
+      } catch(_){ toast('ملف النسخة غير صالح', true); }
     };
     reader.readAsText(file);
   });
@@ -833,176 +790,107 @@
   render();
   previewBatch();
 
-  // --- Firebase Realtime Database Live Sync (with localStorage fallback) ---
+  // --- PWA Manifest & Service Worker (Inline Blob) ---
+  try {
+    const manifestObj = {
+      name: 'وصلة بنزين',
+      short_name: 'وصلة بنزين',
+      start_url: './',
+      scope: './',
+      display: 'standalone',
+      background_color: '#0b0f17',
+      theme_color: '#0b0f17',
+      dir: 'rtl',
+      lang: 'ar'
+    };
+    const mBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = URL.createObjectURL(mBlob);
+    document.head.appendChild(link);
+  } catch(_){}
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      const swCode = `
+        const C = 'waslat-benzin-cache-v1';
+        self.addEventListener('install', e => {
+          e.waitUntil(caches.open(C).then(cache => cache.addAll(['./']).catch(()=>{})));
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', e => {
+          e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k!==C).map(k=>caches.delete(k)))));
+          self.clients.claim();
+        });
+        self.addEventListener('fetch', e => {
+          if(e.request.method !== 'GET') return;
+          e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
+            const copy = res.clone();
+            caches.open(C).then(cache => cache.put(e.request, copy)).catch(()=>{});
+            return res;
+          }).catch(()=>r)));
+        });
+      `;
+      const swUrl = URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }));
+      navigator.serviceWorker.register(swUrl).catch(()=>{});
+    });
+  }
+
+  // --- Firebase Realtime Database Sync + Idempotent Queue ---
   const FB_CFG_KEY = 'waslat_benzin_fb_cfg_v1';
   const FB_ROOM_KEY = 'waslat_benzin_fb_room_v1';
-  let fbDbRef = null;
-  let remoteApplying = false;
-  let lastLocalWriteAt = 0;
+  let fbRootRef = null, fbDbRef = null, fbOpsRef = null;
+  let remoteApplying = false, lastLocalWriteAt = 0, flushing = false;
 
   function loadFbSettings(){
     let cfg = null, room = 'waslat-benzin-main';
     try {
-      const r = localStorage.getItem(FB_ROOM_KEY);
-      if(r && r.trim()) room = r.trim();
-      const raw = localStorage.getItem(FB_CFG_KEY);
-      if(raw) cfg = JSON.parse(raw);
+      const r = localStorage.getItem(FB_ROOM_KEY); if(r && r.trim()) room = r.trim();
+      const raw = localStorage.getItem(FB_CFG_KEY); if(raw) cfg = JSON.parse(raw);
     } catch(_){}
     return { cfg, room };
   }
 
   function setSyncUi(state, detail){
-    const el = $('syncStatusText');
-    const lbl = $('syncRoomLabel');
+    const el = $('syncStatusText'), lbl = $('syncRoomLabel');
     if(!el) return;
-    if(state === 'live'){
-      el.textContent = 'متصل ومزامنة فورية';
-      el.className = 'badge sync-on';
-      lbl.textContent = detail ? ' (' + detail + ')' : '';
-    } else if(state === 'err'){
-      el.textContent = 'خطأ اتصال — يعمل محلياً';
-      el.className = 'badge sync-off';
-      lbl.textContent = detail ? ' (' + detail + ')' : '';
-    } else {
-      el.textContent = 'وضع محلي (غير مربوط)';
-      el.className = 'badge';
-      lbl.textContent = '';
-    }
+    if(state === 'live'){ el.textContent = 'متصل ومزامنة فورية'; el.className = 'badge sync-on'; lbl.textContent = detail ? ' (' + detail + ')' : ''; }
+    else if(state === 'err'){ el.textContent = 'خطأ اتصال — يعمل محلياً'; el.className = 'badge sync-off'; lbl.textContent = detail ? ' (' + detail + ')' : ''; }
+    else { el.textContent = 'وضع محلي (غير مربوط)'; el.className = 'badge'; lbl.textContent = ''; }
   }
 
   function loadScriptOnce(src){
     return new Promise((resolve, reject)=>{
       if(document.querySelector('script[src="'+src+'"]')) return resolve();
-      const s = document.createElement('script');
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = reject;
-      document.head.appendChild(s);
+      const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.head.appendChild(s);
     });
+  }
+
+  async function flushQueueToFirebase(){
+    if(flushing || !navigator.onLine || !fbDbRef || !fbOpsRef) return;
+    const q = loadQueue();
+    if(!q.length) return;
+    flushing = true;
+    const remaining = [];
+    for(const op of q){
+      try {
+        await fbOpsRef.child(op.opId).set(op);
+        lastLocalWriteAt = Date.now();
+        await fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: op.actor, lastOpId: op.opId });
+      } catch(_){
+        remaining.push(op);
+      }
+    }
+    saveQueue(remaining);
+    flushing = false;
+    if(!remaining.length) setSyncUi('live', loadFbSettings().room);
   }
 
   async function initFirebaseSync(forcePushInitial){
     const { cfg, room } = loadFbSettings();
-    if(!cfg || !cfg.databaseURL){
-      fbDbRef = null;
-      setSyncUi('off');
-      return;
-    }
+    if(!cfg || !cfg.databaseURL){ fbDbRef = null; fbOpsRef = null; setSyncUi('off'); return; }
+    if(!navigator.onLine){ setSyncUi('err', 'أوفلاين — في الانتظار'); return; }
     try {
       await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
       await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
-      const appName = 'waslat_sync_app';
-      const existing = window.firebase.apps.find(a => a.name === appName);
-      const app = existing || window.firebase.initializeApp(cfg, appName);
-      const rtdb = window.firebase.database(app);
-      fbDbRef = rtdb.ref('rooms/' + room + '/db');
-
-      fbDbRef.off();
-      fbDbRef.on('value', (snap)=>{
-        const val = snap.val();
-        if(!val){
-          if(forcePushInitial){
-            fbDbRef.set({ data: db, updatedAt: Date.now(), actor: actor() });
-          }
-          return;
-        }
-        const remoteDb = val.data || val;
-        if(Date.now() - lastLocalWriteAt < 700 && val.actor === actor()) return;
-        remoteApplying = true;
-        db = Object.assign(defaultDb(), remoteDb);
-        memStore = db;
-        try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
-        render();
-        remoteApplying = false;
-      }, (err)=>{
-        setSyncUi('err', err && err.code ? err.code : 'تحقق من القواعد');
-      });
-
-      setSyncUi('live', room);
-      if(forcePushInitial){
-        pushToFirebase();
-      }
-    } catch(_){
-      setSyncUi('err', 'تعذر تحميل SDK');
-    }
-  }
-
-  function pushToFirebase(){
-    if(!fbDbRef || remoteApplying) return;
-    lastLocalWriteAt = Date.now();
-    fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() })
-      .then(()=>toast('تمت المزامنة السحابية'))
-      .catch(()=>setSyncUi('err', 'فشل الرفع'));
-  }
-
-  const origSave = save;
-  save = function(){
-    origSave();
-    if(!remoteApplying && fbDbRef){
-      lastLocalWriteAt = Date.now();
-      fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() })
-        .catch(()=>setSyncUi('err', 'فشل الحفظ السحابي'));
-    }
-  };
-
-  function fillSyncEditor(){
-    const { cfg, room } = loadFbSettings();
-    if($('fb_room')) $('fb_room').value = room;
-    if($('fb_config_json')) $('fb_config_json').value = cfg ? JSON.stringify(cfg, null, 2) : '';
-  }
-
-  $('openSyncBtn')?.addEventListener('click', ()=>{
-    if(!requirePin('إعدادات Firebase')) return;
-    showTab('mgr');
-    fillSyncEditor();
-  });
-
-  $('forcePushBtn')?.addEventListener('click', ()=>{
-    if(!fbDbRef){
-      toast('اربط Firebase أولاً من لوحة المدير', true);
-      return;
-    }
-    pushToFirebase();
-  });
-
-  $('saveFbConfigBtn')?.addEventListener('click', ()=>{
-    if(!requirePin('حفظ إعدادات Firebase')) return;
-    const room = ($('fb_room').value || 'waslat-benzin-main').trim();
-    let cfg;
-    try {
-      cfg = JSON.parse($('fb_config_json').value);
-    } catch(_){
-      return toast('صيغة JSON غير صحيحة', true);
-    }
-    if(!cfg || !cfg.databaseURL){
-      return toast('يجب تضمين databaseURL في إعدادات Firebase', true);
-    }
-    try {
-      localStorage.setItem(FB_ROOM_KEY, room);
-      localStorage.setItem(FB_CFG_KEY, JSON.stringify(cfg));
-    } catch(_){}
-    audit('تحديث إعدادات Firebase للغرفة: ' + room);
-    initFirebaseSync(true);
-    toast('تم حفظ وتفعيل المزامنة الفورية');
-  });
-
-  $('clearFbConfigBtn')?.addEventListener('click', ()=>{
-    if(!requirePin('فصل Firebase')) return;
-    try {
-      localStorage.removeItem(FB_CFG_KEY);
-      localStorage.removeItem(FB_ROOM_KEY);
-    } catch(_){}
-    if(fbDbRef) fbDbRef.off();
-    fbDbRef = null;
-    setSyncUi('off');
-    fillSyncEditor();
-    toast('تم فصل Firebase والعودة للوضع المحلي');
-  });
-
-  fillSyncEditor();
-  initFirebaseSync(false);
-
-})();
-</script>
-</body>
-</html>
+      const appName = 'waslat_sync_
