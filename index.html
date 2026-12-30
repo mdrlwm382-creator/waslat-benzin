@@ -40,6 +40,11 @@
     .hide{display:none}
     .msg{background:#0f2419;border:1px solid #166534;color:#bbf7d0;padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:13px;display:none}
     .err{background:#261114;border:1px solid #7f1d1d;color:#fecaca;padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:13px;display:none}
+    .modal-bg{position:fixed;inset:0;background:rgba(2,6,23,.78);display:none;align-items:center;justify-content:center;padding:14px;z-index:999}
+    .modal-bg.open{display:flex}
+    .modal-card{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+    .lock-screen{position:fixed;inset:0;background:#0b0f17;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+    .lock-box{width:100%;max-width:380px;background:#121826;border:1px solid #263248;border-radius:18px;padding:20px}
     @media(max-width:520px){
       .tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
       .tab{padding:10px 3px;font-size:11px}
@@ -47,13 +52,28 @@
   </style>
 </head>
 <body>
-<div class="wrap">
+<!-- شاشة قفل التطبيق بكلمة سر -->
+<div class="lock-screen" id="appLockScreen">
+  <div class="lock-box">
+    <h2 style="margin:0 0 6px;font-size:19px">قفل وصلة بنزين</h2>
+    <div class="mut" style="margin-bottom:6px">تم إنشاء هذا التطبيق بواسطة modar allom</div>
+    <div class="mut" style="margin-bottom:12px">أدخل كلمة السر لفتح التطبيق (الافتراضية: 2026 — غيّرها من لوحة المدير بعد الدخول)</div>
+    <label style="margin-top:0">كلمة السر</label>
+    <input id="lock_pass_input" type="password" placeholder="أدخل كلمة السر" autocomplete="current-password">
+    <button class="btn green" id="lock_unlock_btn" type="button" style="width:100%;margin-top:12px">فتح التطبيق</button>
+    <div id="lock_err" style="color:#fca5a5;font-size:12.5px;margin-top:8px;min-height:18px"></div>
+  </div>
+</div>
+
+<div class="wrap" id="appMainWrap" style="display:none">
   <div class="top">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <h1>وصلة بنزين</h1>
       <span class="badge" id="roleBadge">وضع الشريك</span>
+      <span class="mut">تم إنشاء هذا التطبيق بواسطة modar allom</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn amber" id="lockAppBtn" type="button">قفل التطبيق</button>
       <button class="btn" id="mgrBtn" type="button">المدير</button>
       <button class="btn" id="exportBtn" type="button">تصدير</button>
       <button class="btn" id="importBtn" type="button">استيراد</button>
@@ -230,6 +250,15 @@
       <button class="btn" id="lockMgrBtn" type="button">قفل المدير</button>
     </div>
 
+    <div class="box-info" style="margin-top:8px">
+      <div style="font-weight:700;margin-bottom:6px">تغيير كلمة سر فتح التطبيق</div>
+      <div class="mut" style="margin-bottom:8px">أي شخص يفتح التطبيق أو الـ APK سيُطلب منه هذه الكلمة قبل رؤية البيانات.</div>
+      <div class="grid2" style="margin-bottom:8px">
+        <input id="new_app_pass" type="password" placeholder="كلمة السر الجديدة">
+        <button class="btn green" id="saveAppPassBtn" type="button">حفظ كلمة السر</button>
+      </div>
+    </div>
+
     <div id="mgrCostEditor" class="box-info" style="margin-top:8px"></div>
     <div id="mgrCashEditor" class="box-info" style="margin-top:12px"></div>
 
@@ -259,12 +288,69 @@
   </div>
 </div>
 
+<!-- نافذة إعداد Firebase السريعة -->
+<div class="modal-bg" id="syncModal" aria-hidden="true">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h3 style="margin:0">إعداد Firebase</h3>
+      <button class="btn" style="padding:6px 10px" id="closeSyncModalBtn" type="button">إغلاق</button>
+    </div>
+    <div class="mut">أدخل اسم الغرفة وإعدادات JSON ثم احفظ. لحماية البيانات فعّل Email/Password في Firebase.</div>
+    <label>اسم الغرفة المشتركة (Room ID)</label>
+    <input id="modal_fb_room" placeholder="waslat-benzin-main" style="direction:ltr;text-align:left">
+    <label>إعدادات Firebase (JSON)</label>
+    <textarea id="modal_fb_config_json" placeholder='{"apiKey":"...","databaseURL":"https://YOUR-PROJECT.firebaseio.com","projectId":"..."}'></textarea>
+    <div class="grid2" style="margin-top:10px">
+      <button class="btn blue" id="modalSaveFbBtn" type="button">حفظ وربط</button>
+      <button class="btn red" id="modalClearFbBtn" type="button">فصل Firebase</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   const KEY = 'waslat_benzin_v13_firebase';
   const QUEUE_KEY = 'waslat_benzin_pending_ops_v1';
+  const APP_PASS_KEY = 'waslat_benzin_app_pass_hash_v1';
+  const DEFAULT_PASS_HASH = '158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab';
   const PIN = '1234';
   const $ = (id) => document.getElementById(id);
+
+  async function sha256Hex(str){
+    if(crypto && crypto.subtle){
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+    let h = 0;
+    for(let i=0;i<str.length;i++) h = ((h<<5)-h) + str.charCodeAt(i) | 0;
+    return String(h);
+  }
+  function getStoredPassHash(){
+    try { return localStorage.getItem(APP_PASS_KEY) || DEFAULT_PASS_HASH; }
+    catch(_){ return DEFAULT_PASS_HASH; }
+  }
+  function setAppUnlocked(unlocked){
+    $('appLockScreen').style.display = unlocked ? 'none' : 'flex';
+    $('appMainWrap').style.display = unlocked ? 'block' : 'none';
+    if(!unlocked){
+      $('lock_pass_input').value = '';
+      $('lock_err').textContent = '';
+    }
+  }
+  async function verifyAndUnlock(){
+    const val = ($('lock_pass_input').value || '').trim();
+    if(!val){ $('lock_err').textContent = 'أدخل كلمة السر أولاً'; return; }
+    const h = await sha256Hex(val);
+    if(h === getStoredPassHash()){
+      setAppUnlocked(true);
+    } else {
+      $('lock_err').textContent = 'كلمة السر غير صحيحة';
+    }
+  }
+  $('lock_unlock_btn').addEventListener('click', verifyAndUnlock);
+  $('lock_pass_input').addEventListener('keydown', (e)=>{ if(e.key === 'Enter') verifyAndUnlock(); });
+  $('lockAppBtn').addEventListener('click', ()=>{ mgrUnlocked = false; setAppUnlocked(false); });
+  setAppUnlocked(false);
 
   function defaultDb(){
     return {
@@ -609,6 +695,18 @@
     });
   }
 
+  $('saveAppPassBtn').addEventListener('click', async ()=>{
+    if(!requirePin('تغيير كلمة سر التطبيق')) return;
+    const p = ($('new_app_pass').value || '').trim();
+    if(p.length < 4) return toast('كلمة السر يجب أن تكون 4 أحرف على الأقل', true);
+    const h = await sha256Hex(p);
+    try { localStorage.setItem(APP_PASS_KEY, h); } catch(_){}
+    $('new_app_pass').value = '';
+    audit('تغيير كلمة سر فتح التطبيق');
+    save();
+    toast('تم حفظ كلمة السر الجديدة');
+  });
+
   function render(){
     updateRoleBadge();
     updateNetBadge();
@@ -851,6 +949,15 @@
     return { cfg, room };
   }
 
+  function syncFbInputs(){
+    const { cfg, room } = loadFbSettings();
+    const jsonTxt = cfg ? JSON.stringify(cfg, null, 2) : '';
+    if($('fb_room')) $('fb_room').value = room;
+    if($('fb_config_json')) $('fb_config_json').value = jsonTxt;
+    if($('modal_fb_room')) $('modal_fb_room').value = room;
+    if($('modal_fb_config_json')) $('modal_fb_config_json').value = jsonTxt;
+  }
+
   function setSyncUi(state, detail){
     const el = $('syncStatusText'), lbl = $('syncRoomLabel');
     if(!el) return;
@@ -893,4 +1000,91 @@
     try {
       await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
       await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
-      const appName = 'waslat_sync_
+      const appName = 'waslat_sync_' + room.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const app = firebase.apps.find(a => a.name === appName) || firebase.initializeApp(cfg, appName);
+      const rdb = firebase.database(app);
+      if(fbRootRef) fbRootRef.off();
+      fbRootRef = rdb.ref('rooms/' + room);
+      fbDbRef = fbRootRef.child('state');
+      fbOpsRef = fbRootRef.child('ops');
+
+      fbDbRef.off();
+      fbDbRef.on('value', snap => {
+        const val = snap.val();
+        if(!val || !val.data || remoteApplying) return;
+        if(Date.now() - lastLocalWriteAt < 1200) return;
+        remoteApplying = true;
+        db = Object.assign(defaultDb(), val.data);
+        memStore = db;
+        try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
+        render();
+        remoteApplying = false;
+      });
+
+      setSyncUi('live', room);
+      if(forcePushInitial){
+        lastLocalWriteAt = Date.now();
+        await fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() });
+      }
+      await flushQueueToFirebase();
+    } catch(_){
+      fbDbRef = null;
+      fbOpsRef = null;
+      setSyncUi('err', room);
+    }
+  }
+
+  function applyFbSettings(roomVal, jsonVal){
+    const room = (roomVal || 'waslat-benzin-main').trim() || 'waslat-benzin-main';
+    const raw = (jsonVal || '').trim();
+    if(!raw) return toast('أدخل إعدادات Firebase بصيغة JSON', true);
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch(_){ return toast('صيغة JSON غير صحيحة', true); }
+    if(!parsed || !parsed.databaseURL) return toast('الـ JSON يجب أن يحتوي على databaseURL', true);
+    try {
+      localStorage.setItem(FB_ROOM_KEY, room);
+      localStorage.setItem(FB_CFG_KEY, JSON.stringify(parsed));
+    } catch(_){}
+    syncFbInputs();
+    initFirebaseSync(true);
+    toast('تم حفظ إعدادات Firebase');
+  }
+
+  function clearFbSettings(){
+    try {
+      localStorage.removeItem(FB_CFG_KEY);
+      localStorage.removeItem(FB_ROOM_KEY);
+    } catch(_){}
+    if(fbRootRef) fbRootRef.off();
+    fbRootRef = null; fbDbRef = null; fbOpsRef = null;
+    syncFbInputs();
+    setSyncUi('off');
+    toast('تم فصل Firebase');
+  }
+
+  $('openSyncBtn').addEventListener('click', ()=>{ syncFbInputs(); $('syncModal').classList.add('open'); });
+  $('closeSyncModalBtn').addEventListener('click', ()=>$('syncModal').classList.remove('open'));
+  $('modalSaveFbBtn').addEventListener('click', ()=>{ applyFbSettings($('modal_fb_room').value, $('modal_fb_config_json').value); $('syncModal').classList.remove('open'); });
+  $('modalClearFbBtn').addEventListener('click', ()=>{ clearFbSettings(); $('syncModal').classList.remove('open'); });
+  $('saveFbConfigBtn').addEventListener('click', ()=>applyFbSettings($('fb_room').value, $('fb_config_json').value));
+  $('clearFbConfigBtn').addEventListener('click', clearFbSettings);
+  $('forcePushBtn').addEventListener('click', async ()=>{
+    if(!navigator.onLine) return toast('لا يوجد اتصال بالإنترنت', true);
+    if(!fbDbRef) await initFirebaseSync(true);
+    else {
+      lastLocalWriteAt = Date.now();
+      await fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() });
+      await flushQueueToFirebase();
+    }
+    toast('تمت محاولة الرفع');
+  });
+
+  window.addEventListener('online', ()=>{ updateNetBadge(); initFirebaseSync(false); });
+  window.addEventListener('offline', ()=>{ updateNetBadge(); setSyncUi('err', 'أوفلاين — في الانتظار'); });
+
+  syncFbInputs();
+  initFirebaseSync(false);
+})();
+</script>
+</body>
+</html>
