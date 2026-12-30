@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>وصلة بنزين — إدارة البسطة</title>
+  <style>
+    :root{--bg:#0b0f17;--card:#121826;--card2:#182133;--line:#263248;--txt:#eef2f7;--mut:#9aa8bd;--green:#16a34a;--red:#dc2626;--blue:#2563eb;--amber:#d97706}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--txt);padding:14px}
+    .wrap{max-width:760px;margin:0 auto}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .top h1{margin:0;font-size:18px}
+    .btn{border:0;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer;color:#fff;background:var(--card2)}
+    .btn.green{background:var(--green)} .btn.red{background:var(--red)} .btn.blue{background:var(--blue)} .btn.amber{background:var(--amber)}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+    .mut{color:var(--mut);font-size:12px}
+    .big{font-size:22px;font-weight:800;margin-top:4px}
+    .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+    .tab{background:var(--card);border:1px solid var(--line);color:var(--mut);padding:11px 6px;border-radius:12px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;text-align:center}
+    .tab.active{background:var(--card2);color:#fff;border-color:#64748b}
+    .subtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+    .subtab{background:var(--card);border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:12px;font-weight:700;font-size:12.5px;cursor:pointer}
+    .subtab.active{background:var(--card2);color:#fff;border-color:#64748b}
+    label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+    input,select{width:100%;background:var(--card2);border:1px solid var(--line);color:#fff;border-radius:12px;padding:11px;font-size:15px}
+    .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    .chip{background:var(--card2);border:1px solid var(--line);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
+    .chip.on{background:var(--amber);border-color:var(--amber)}
+    .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+    .box-info{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:13px}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#1e293b;color:#cbd5e1}
+    .badge.mgr{background:#14532d;color:#bbf7d0}
+    .badge.sync-on{background:#0f2942;color:#7dd3fc}
+    .badge.sync-off{background:#3b1d1d;color:#fca5a5}
+    .sync-bar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+    textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:#fff;border-radius:12px;padding:10px;font-size:13px;min-height:110px;direction:ltr;text-align:left;font-family:monospace}
+    .hide{display:none}
+    .msg{background:#0f2419;border:1px solid #166534;color:#bbf7d0;padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:13px;display:none}
+    .err{background:#261114;border:1px solid #7f1d1d;color:#fecaca;padding:10px 12px;border-radius:12px;margin-bottom:10px;font-size:13px;display:none}
+    @media(max-width:520px){
+      .tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+      .tab{padding:10px 3px;font-size:11px}
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <h1>وصلة بنزين</h1>
+      <span class="badge" id="roleBadge">وضع الشريك</span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="mgrBtn" type="button">المدير</button>
+      <button class="btn" id="exportBtn" type="button">تصدير</button>
+      <button class="btn" id="importBtn" type="button">استيراد</button>
+      <input type="file" id="importFile" accept=".json" class="hide">
+    </div>
+  </div>
+
+  <div class="sync-bar">
+    <div>
+      <b>المزامنة السحابية:</b> <span id="syncStatusText" class="mut">وضع محلي (غير مربوط)</span>
+      <span class="mut" id="syncRoomLabel"></span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn blue" style="padding:7px 11px;font-size:12px" id="openSyncBtn" type="button">إعداد Firebase</button>
+      <button class="btn" style="padding:7px 11px;font-size:12px" id="forcePushBtn" type="button">رفع الآن</button>
+    </div>
+  </div>
+  <div class="msg" id="toast"></div>
+  <div class="err" id="errBox"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="mut">المخزون</div>
+      <div style="margin-top:6px;font-size:14px;line-height:1.8">
+        بنزين: <b id="st_fuel">0</b> لتر<br>
+        مازوت: <b id="st_diesel">0</b> لتر<br>
+        غاز: <b id="st_gas">0</b> كغ
+      </div>
+    </div>
+    <div class="card" style="background:#0f2419;border-color:#166534">
+      <div class="mut">صافي ربح اليوم</div>
+      <div class="big" id="profitToday">0</div>
+      <div class="mut">ليرة سورية</div>
+    </div>
+    <div class="card">
+      <div class="mut">كاش الصندوق</div>
+      <div class="big" id="cashBox">0</div>
+      <div class="mut">سحب / إضافة / مصروف</div>
+    </div>
+    <div class="card" style="background:#261114;border-color:#7f1d1d">
+      <div class="mut">ديون (عالدفتر)</div>
+      <div class="big" id="debtBox">0</div>
+      <div class="mut" id="debtCount">0 دين متبقي</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="sell" type="button">تسجيل بيع</button>
+    <button class="tab" data-tab="cash" type="button">الكاش والمصروف</button>
+    <button class="tab" data-tab="stock" type="button">تعبئة مخزون</button>
+    <button class="tab" data-tab="prices" type="button">الأسعار</button>
+  </div>
+
+  <div class="subtabs">
+    <button class="subtab" data-tab="report" type="button">تقرير النهار</button>
+  </div>
+
+  <!-- بيع -->
+  <div class="card" id="p_sell">
+    <label>المادة</label>
+    <select id="s_item">
+      <option value="fuel">بنزين (لتر - 0.5 فقط)</option>
+      <option value="diesel">مازوت (لتر - 0.5 فقط)</option>
+      <option value="gas">غاز (كغ - أو أدخل المبلغ)</option>
+    </select>
+
+    <div class="grid2">
+      <div>
+        <label id="s_qty_lbl">الكمية</label>
+        <input id="s_qty" type="number" step="0.5" placeholder="مثال: 2">
+      </div>
+      <div>
+        <label id="s_price_lbl">ثمن الكمية (قابل للتعديل)</label>
+        <input id="s_line_price" type="number" placeholder="يُحسب تلقائياً">
+      </div>
+    </div>
+
+    <div id="gas_live_box" class="box-info hide">
+      <div>الكمية المحسوبة للغاز فوراً: <b id="gas_live_qty">0</b> كغ</div>
+      <div class="mut">تُحسب مباشرة من المبلغ المدفوع ÷ سعر الكيلو الحالي</div>
+    </div>
+
+    <div class="chips" id="s_quick"></div>
+
+    <label>اختصار الخصم (إذا كتبت مدفوعاً أقل بدون خصم يُعتبر الباقي ديناً)</label>
+    <div class="chips" id="disc_chips">
+      <button type="button" class="chip on" data-d="0">بدون</button>
+      <button type="button" class="chip" data-d="1000">1,000</button>
+      <button type="button" class="chip" data-d="2000">2,000</button>
+      <button type="button" class="chip" data-d="3000">3,000</button>
+      <button type="button" class="chip" data-d="4000">4,000</button>
+      <button type="button" class="chip" data-d="5000">5,000</button>
+    </div>
+
+    <label>المدفوع فعلياً (اتركه فارغاً للدفع الكامل بعد الخصم، أو اكتب المبلغ لتحديد الدين)</label>
+    <input id="s_paid" type="number" placeholder="مثال: 20000">
+
+    <label>ملاحظة (اختياري)</label>
+    <input id="s_note" placeholder="اسم الزبون أو رقم صفحة الدفتر">
+
+    <div class="box-info">
+      <div class="row" style="padding:4px 0"><span>الثمن الأصلي:</span><b id="s_gross">0</b></div>
+      <div class="row" style="padding:4px 0"><span>الخصم:</span><b id="s_disc_view">0</b></div>
+      <div class="row" style="padding:4px 0"><span>المبيع الفعلي (بعد الخصم):</span><b id="s_total">0</b></div>
+      <div class="row" style="padding:4px 0"><span>الدين المتوقع:</span><b id="s_debt_preview">0</b></div>
+      <div class="row" style="padding:4px 0;border:0"><span>الربح المتوقع:</span><b id="s_profit">0</b></div>
+    </div>
+
+    <div class="grid2" style="margin-top:8px">
+      <button class="btn green" id="doSale" type="button">تأكيد البيع</button>
+      <button class="btn red" id="doDebtFull" type="button">دين كامل</button>
+    </div>
+  </div>
+
+  <!-- كاش ومصروف -->
+  <div class="card hide" id="p_cash">
+    <label>العملية</label>
+    <select id="c_type">
+      <option value="expense">مصروف</option>
+      <option value="withdraw">سحب</option>
+      <option value="deposit">إضافة (إيداع)</option>
+    </select>
+    <label>المبلغ</label>
+    <input id="c_amt" type="number" placeholder="مثال: 50000">
+    <label>ملاحظة</label>
+    <input id="c_note" placeholder="مثال: قهوة، مواصلات، سحب شريك">
+    <button class="btn blue" style="width:100%;margin-top:10px" id="doCash" type="button">تنفيذ</button>
+    <div id="debtsList" style="margin-top:14px"></div>
+  </div>
+
+  <!-- تعبئة مخزون -->
+  <div class="card hide" id="p_stock">
+    <label>المادة</label>
+    <select id="b_item">
+      <option value="fuel">بنزين</option>
+      <option value="diesel">مازوت</option>
+      <option value="gas">غاز</option>
+    </select>
+    <label>الكمية المضافة</label>
+    <input id="b_qty" type="number" step="0.1" placeholder="مثال: 20">
+    <label>مصدر التعبئة</label>
+    <select id="b_source">
+      <option value="cash">شراء جديد (يُخصم من الكاش)</option>
+      <option value="opening">موجود سابق / جرد افتتاحي (لا يخصم من الكاش)</option>
+    </select>
+    <label>إجمالي المبلغ المدفوع (يحدّث المتوسط، ويُخصم من الكاش فقط إذا شراء جديد)</label>
+    <input id="b_total" type="number" placeholder="مثال: 100000">
+    <div class="mut" style="margin-top:8px">متوسط تكلفة الوحدة بعد الإضافة: <b id="b_avg_preview">0</b></div>
+    <button class="btn green" style="width:100%;margin-top:10px" id="doBatch" type="button">إضافة للمخزون</button>
+  </div>
+
+  <!-- الأسعار -->
+  <div class="card hide" id="p_prices">
+    <div class="mut" style="margin-bottom:8px">سعر المبيع (الشريك يقدر يعدله من هنا، والمتوسط يُحسب تلقائياً من التعبئة).</div>
+    <div id="partnerPricesBox"></div>
+    <button class="btn blue" style="width:100%;margin-top:10px" id="savePartnerPrices" type="button">حفظ الأسعار</button>
+  </div>
+
+  <!-- تقرير النهار -->
+  <div class="card hide" id="p_report">
+    <div id="repBox"></div>
+    <div class="grid2" style="margin-top:12px">
+      <button class="btn red" id="closeDay" type="button">تقفيل اليوم (للمدير)</button>
+      <button class="btn amber" id="openMgrFromReport" type="button">لوحة المدير والمراقبة</button>
+    </div>
+  </div>
+
+  <!-- المدير والمراقبة -->
+  <div class="card hide" id="p_mgr">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <h3 style="margin:0">لوحة المدير — المراقبة ورأس المال</h3>
+      <button class="btn" id="lockMgrBtn" type="button">قفل المدير</button>
+    </div>
+
+    <div id="mgrCostEditor" class="box-info" style="margin-top:8px"></div>
+
+    <div id="mgrCashEditor" class="box-info" style="margin-top:12px"></div>
+
+    <div id="mgrSyncEditor" class="box-info" style="margin-top:12px">
+      <div style="font-weight:700;margin-bottom:6px">ربط المزامنة الفورية (Firebase Realtime Database)</div>
+      <div class="mut" style="margin-bottom:8px">الصق إعدادات Firebase JSON هنا، وحدد اسم الغرفة (مثلاً: waslat-benzin-main) ليفتح التطبيق بنفس البيانات عندك وعند الشريك.</div>
+      <label>اسم الغرفة المشتركة (Room ID)</label>
+      <input id="fb_room" placeholder="waslat-benzin-main" style="direction:ltr;text-align:left">
+      <label>إعدادات Firebase (JSON)</label>
+      <textarea id="fb_config_json" placeholder='{"apiKey":"...","databaseURL":"https://YOUR-PROJECT.firebaseio.com","projectId":"..."}'></textarea>
+      <div class="grid2" style="margin-top:8px">
+        <button class="btn blue" id="saveFbConfigBtn" type="button">حفظ وتفعيل المزامنة</button>
+        <button class="btn red" id="clearFbConfigBtn" type="button">فصل Firebase</button>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:12px">
+      <button class="btn red" id="resetBtn" type="button">تصفير كامل</button>
+      <button class="btn" id="clearLogsBtn" type="button">مسح سجل المراقبة</button>
+    </div>
+
+    <h4 style="margin:14px 0 6px">صفحة المراقبة — سجل الحركات والتعديلات</h4>
+    <div id="logsBox" style="max-height:300px;overflow:auto"></div>
+
+    <h4 style="margin:14px 0 6px">سجل الجرود (حذف الجرد للمدير فقط)</h4>
+    <div id="stockHistoryBox" style="max-height:220px;overflow:auto"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const KEY = 'waslat_benzin_v13_firebase';
+  const PIN = '1234';
+  const $ = (id) => document.getElementById(id);
+
+  function defaultDb(){
+    return {
+      cash: 0, profitToday: 0, salesToday: 0, expensesToday: 0,
+      items: {
+        fuel:   { name:'بنزين', stock:0, sell:13000, avgCost:0 },
+        diesel: { name:'مازوت', stock:0, sell:11000, avgCost:0 },
+        gas:    { name:'غاز',   stock:0, sell:15000, avgCost:0 }
+      },
+      debts: [],
+      stockHistory: [],
+      logs: []
+    };
+  }
+
+  let memStore = null;
+  function loadDb(){
+    try {
+      const raw = localStorage.getItem(KEY);
+      if(raw) return Object.assign(defaultDb(), JSON.parse(raw));
+    } catch(_){}
+    return memStore || defaultDb();
+  }
+
+  let db = loadDb();
+  let discount = 0;
+  let mgrUnlocked = false;
+
+  function actor(){ return mgrUnlocked ? 'المدير' : 'الشريك'; }
+  function nowStamp(){
+    const d = new Date();
+    return d.toLocaleDateString('ar-SY') + ' — ' + d.toLocaleTimeString('ar-SY');
+  }
+
+  function toast(text, isErr){
+    const box = $(isErr ? 'errBox' : 'toast');
+    const other = $(isErr ? 'toast' : 'errBox');
+    other.style.display = 'none';
+    box.textContent = text;
+    box.style.display = 'block';
+    clearTimeout(box._t);
+    box._t = setTimeout(()=>{ box.style.display = 'none'; }, 3500);
+  }
+
+  function save(){
+    memStore = db;
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
+    render();
+  }
+
+  function audit(txt){
+    db.logs.unshift({ txt: `[${actor()}] ${txt}`, t: nowStamp() });
+    if(db.logs.length > 500) db.logs.length = 500;
+  }
+
+  function requirePin(actionLabel){
+    if(mgrUnlocked) return true;
+    const pin = prompt(`أدخل رمز المدير لتأكيد (${actionLabel}):`);
+    if(pin !== PIN){
+      toast('رمز المدير غير صحيح', true);
+      return false;
+    }
+    mgrUnlocked = true;
+    return true;
+  }
+
+  function updateRoleBadge(){
+    const b = $('roleBadge');
+    b.textContent = mgrUnlocked ? 'وضع المدير' : 'وضع الشريك';
+    b.className = mgrUnlocked ? 'badge mgr' : 'badge';
+    $('mgrBtn').textContent = mgrUnlocked ? 'قفل المدير' : 'المدير';
+  }
+
+  function showTab(tabName){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.tab === tabName));
+    document.querySelectorAll('.subtab').forEach(x=>x.classList.toggle('active', x.dataset.tab === tabName));
+    ['sell','cash','stock','prices','report','mgr'].forEach(p=>{
+      $('p_'+p).classList.toggle('hide', p !== tabName);
+    });
+    if(tabName === 'prices') renderPartnerPrices();
+    if(tabName === 'mgr') renderMgr();
+  }
+
+  function syncSaleMode(){
+    const k = $('s_item').value;
+    const isGas = k === 'gas';
+    $('gas_live_box').classList.toggle('hide', !isGas);
+    $('s_qty').step = isGas ? '0.01' : '0.5';
+    $('s_price_lbl').textContent = isGas ? 'مبلغ الغاز (يعطيك الكمية فوراً)' : 'ثمن الكمية (قابل للتعديل)';
+  }
+
+  function onQtyChange(){
+    const k = $('s_item').value;
+    const it = db.items[k];
+    let qty = parseFloat($('s_qty').value) || 0;
+    if(k !== 'gas') qty = Math.round(qty * 2) / 2;
+    $('s_line_price').value = qty > 0 ? Math.round(qty * it.sell) : '';
+    calcSale();
+  }
+
+  function onLinePriceChange(){
+    const k = $('s_item').value;
+    const it = db.items[k];
+    const amt = parseFloat($('s_line_price').value) || 0;
+    if(k === 'gas'){
+      const qty = (amt > 0 && it.sell > 0) ? Number((amt / it.sell).toFixed(2)) : 0;
+      $('s_qty').value = qty > 0 ? qty : '';
+    }
+    calcSale();
+  }
+
+  function getSaleCalc(forceDebt){
+    const k = $('s_item').value;
+    const it = db.items[k];
+    let qty = parseFloat($('s_qty').value) || 0;
+    const rawLinePrice = $('s_line_price').value;
+    const linePriceNum = parseFloat(rawLinePrice);
+
+    if(k === 'gas'){
+      if(rawLinePrice !== '' && !isNaN(linePriceNum) && linePriceNum > 0 && it.sell > 0){
+        qty = Number((linePriceNum / it.sell).toFixed(2));
+      } else {
+        qty = Number(qty.toFixed(2));
+      }
+    } else {
+      qty = Math.round(qty * 2) / 2;
+    }
+
+    const listPrice = qty * it.sell;
+    const hasCustomLinePrice = (rawLinePrice !== '' && !isNaN(linePriceNum) && linePriceNum >= 0);
+    const linePrice = hasCustomLinePrice ? linePriceNum : listPrice;
+
+    // إذا عدّل المستخدم «ثمن الكمية» للأسفل (مثلاً 2 لتر = 26,000 وعدّلها إلى 20,000) بدون خصم:
+    // الفرق (6,000) يُعتبر ديناً تلقائياً، ويبقى الثمن المرجعي/المبيع محسوبا من السعر الأصلي (26,000) بعد الخصم.
+    const priceShortfall = (!forceDebt && hasCustomLinePrice && listPrice > linePrice) ? (listPrice - linePrice) : 0;
+    const gross = Math.max(listPrice, linePrice);
+    const effectiveDisc = forceDebt ? 0 : Math.min(discount, gross);
+    const saleAfterDisc = Math.max(0, gross - effectiveDisc);
+
+    const paidRaw = $('s_paid').value.trim();
+    const paidNum = paidRaw !== '' ? Math.max(0, parseFloat(paidRaw) || 0) : null;
+
+    let paid;
+    if(forceDebt){
+      paid = 0;
+    } else if(paidNum !== null){
+      paid = paidNum;
+    } else if(priceShortfall > 0){
+      paid = linePrice;
+    } else {
+      paid = saleAfterDisc;
+    }
+
+    const debt = forceDebt ? saleAfterDisc : Math.max(0, saleAfterDisc - paid);
+    const cashIn = Math.min(paid, saleAfterDisc);
+    const profit = saleAfterDisc - (qty * it.avgCost);
+    return { k, it, qty, gross, effectiveDisc, saleAfterDisc, paid, cashIn, debt, profit };
+  }
+
+  function calcSale(){
+    const c = getSaleCalc(false);
+    $('gas_live_qty').textContent = c.k === 'gas' ? c.qty.toFixed(2) : '0';
+    $('s_gross').textContent = Math.round(c.gross).toLocaleString();
+    $('s_disc_view').textContent = Math.round(c.effectiveDisc).toLocaleString();
+    $('s_total').textContent = Math.round(c.saleAfterDisc).toLocaleString();
+    $('s_debt_preview').textContent = Math.round(c.debt).toLocaleString();
+    $('s_profit').textContent = Math.round(c.profit).toLocaleString();
+  }
+
+  function renderQuickChips(){
+    const k = $('s_item').value;
+    const vals = k === 'gas' ? [0.5,1,1.5,2,5] : [1,1.5,2,2.5,5,10];
+    const box = $('s_quick');
+    box.innerHTML = '';
+    vals.forEach(v=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = v + (k === 'gas' ? ' كغ' : ' لتر');
+      b.addEventListener('click', ()=>{
+        $('s_qty').value = v;
+        onQtyChange();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function renderPartnerPrices(){
+    $('partnerPricesBox').innerHTML = Object.entries(db.items).map(([k,v])=>`
+      <div class="row" style="flex-wrap:wrap">
+        <div style="flex:1;min-width:150px">
+          <b>${v.name}</b><br>
+          <span class="mut">متوسط التكلفة: ${Math.round(v.avgCost).toLocaleString()}</span>
+        </div>
+        <div style="width:150px">
+          <span class="mut">سعر المبيع</span>
+          <input id="psell_${k}" type="number" value="${v.sell}">
+        </div>
+      </div>`).join('');
+  }
+
+  function renderDebts(){
+    const list = db.debts.filter(d => d.rem > 0);
+    const box = $('debtsList');
+    if(!list.length){
+      box.innerHTML = '<div class="mut">لا توجد ديون مفتوحة</div>';
+      return;
+    }
+    box.innerHTML = '';
+    list.forEach(d=>{
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<div><b>${Math.round(d.rem).toLocaleString()}</b> — ${d.item} (${d.qty}) <span class="mut">${d.note||''}</span></div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn green';
+      btn.style.padding = '6px 10px';
+      btn.textContent = 'تسديد';
+      btn.addEventListener('click', ()=>{
+        const inp = prompt('المبلغ المسدد:', Math.round(d.rem));
+        const amt = parseFloat(inp);
+        if(!amt || amt <= 0) return;
+        const take = Math.min(d.rem, amt);
+        d.rem -= take;
+        db.cash += take;
+        audit(`تسديد دين ${Math.round(take).toLocaleString()} (${d.note||d.item}) | المتبقي ${Math.round(d.rem).toLocaleString()}`);
+        save();
+        toast('تم تسديد الدفعة');
+      });
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  function renderReport(){
+    $('repBox').innerHTML = `
+      <div class="row"><span>مبيعات اليوم</span><b>${Math.round(db.salesToday).toLocaleString()}</b></div>
+      <div class="row"><span>مصاريف اليوم</span><b>${Math.round(db.expensesToday).toLocaleString()}</b></div>
+      <div class="row"><span>صافي ربح اليوم</span><b>${Math.round(db.profitToday).toLocaleString()}</b></div>
+      <div class="row"><span>كاش الصندوق</span><b>${Math.round(db.cash).toLocaleString()}</b></div>`;
+  }
+
+  function renderMgr(){
+    if(!mgrUnlocked){
+      $('mgrCostEditor').innerHTML = '<div class="mut">تعديل رأس المال يدوياً وسجل المراقبة وحذف الجرود متاحة للمدير فقط.</div>';
+      $('mgrCashEditor').innerHTML = '<div class="mut">تحديد رصيد الكاش الافتتاحي متاح للمدير فقط.</div>';
+      $('logsBox').innerHTML = '<div class="mut">مقفول للشريك.</div>';
+      $('stockHistoryBox').innerHTML = '<div class="mut">مقفول للشريك.</div>';
+      return;
+    }
+
+    $('mgrCostEditor').innerHTML = `
+      <div style="font-weight:700;margin-bottom:6px">تعديل رأس المال (المتوسط) يدوياً — المدير</div>
+      ${Object.entries(db.items).map(([k,v])=>`
+        <div class="row">
+          <span>${v.name}</span>
+          <input id="pr_cost_${k}" type="number" value="${Math.round(v.avgCost)}" style="width:140px">
+        </div>`).join('')}
+      <button class="btn blue" style="width:100%;margin-top:8px" id="saveMgrCosts" type="button">حفظ رأس المال</button>`;
+
+    $('saveMgrCosts').addEventListener('click', ()=>{
+      Object.keys(db.items).forEach(k=>{
+        const oldC = Math.round(db.items[k].avgCost);
+        const newC = parseFloat($('pr_cost_'+k).value);
+        if(!isNaN(newC) && newC >= 0 && newC !== oldC){
+          db.items[k].avgCost = newC;
+          audit(`تعديل رأس مال ${db.items[k].name} من ${oldC.toLocaleString()} إلى ${newC.toLocaleString()}`);
+        }
+      });
+      save();
+      toast('تم حفظ رأس المال');
+    });
+
+    $('mgrCashEditor').innerHTML = `
+      <div style="font-weight:700;margin-bottom:6px">تعيين / تعديل كاش الصندوق (جرد افتتاحي) — المدير</div>
+      <div class="row">
+        <span>كاش الصندوق الحالي</span>
+        <input id="mgr_cash_val" type="number" value="${Math.round(db.cash)}" style="width:160px">
+      </div>
+      <button class="btn green" style="width:100%;margin-top:8px" id="saveMgrCash" type="button">حفظ كاش الصندوق</button>
+      <div style="font-weight:700;margin:14px 0 6px">تعديل كميات المخزون مباشرة (تصفير / جرد) — المدير</div>
+      ${Object.entries(db.items).map(([k,v])=>`
+        <div class="row">
+          <span>${v.name}</span>
+          <input id="mgr_stock_${k}" type="number" step="${k==='gas'?'0.01':'0.5'}" value="${v.stock}" style="width:140px">
+        </div>`).join('')}
+      <button class="btn amber" style="width:100%;margin-top:8px" id="saveMgrStock" type="button">حفظ كميات المخزون</button>`;
+
+    $('saveMgrCash').addEventListener('click', ()=>{
+      const oldCash = Math.round(db.cash);
+      const newCash = parseFloat($('mgr_cash_val').value);
+      if(isNaN(newCash) || newCash < 0) return toast('أدخل رصيد كاش صحيح', true);
+      db.cash = newCash;
+      audit(`تعديل كاش الصندوق (جرد افتتاحي) من ${oldCash.toLocaleString()} إلى ${Math.round(newCash).toLocaleString()}`);
+      save();
+      toast('تم تحديث كاش الصندوق');
+    });
+
+    $('saveMgrStock').addEventListener('click', ()=>{
+      Object.keys(db.items).forEach(k=>{
+        const oldS = db.items[k].stock;
+        const newS = parseFloat($('mgr_stock_'+k).value);
+        if(!isNaN(newS) && newS >= 0 && newS !== oldS){
+          db.items[k].stock = k === 'gas' ? Number(newS.toFixed(2)) : (Math.round(newS * 2) / 2);
+          audit(`تعديل مخزون ${db.items[k].name} مباشرة من ${oldS} إلى ${db.items[k].stock}`);
+        }
+      });
+      save();
+      toast('تم تحديث كميات المخزون');
+    });
+
+    $('logsBox').innerHTML = db.logs.length
+      ? db.logs.map(l=>`<div class="row"><span>${l.txt}</span><span class="mut" style="white-space:nowrap">${l.t}</span></div>`).join('')
+      : '<div class="mut">لا توجد حركات بعد</div>';
+
+    $('stockHistoryBox').innerHTML = db.stockHistory.length
+      ? db.stockHistory.map(h=>`
+          <div class="row">
+            <div><b>${h.item}</b> +${h.qty} | مبلغ ${Math.round(h.total).toLocaleString()} | متوسط ${Math.round(h.avgAfter).toLocaleString()}<br><span class="mut">${h.by} — ${h.t}</span></div>
+            <button class="btn red" style="padding:6px 10px" data-del-batch="${h.id}" type="button">حذف جرد</button>
+          </div>`).join('')
+      : '<div class="mut">لا توجد جرود مسجلة</div>';
+
+    document.querySelectorAll('[data-del-batch]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        if(!requirePin('حذف جرد')) return;
+        const id = btn.dataset.delBatch;
+        const idx = db.stockHistory.findIndex(x=>String(x.id) === String(id));
+        if(idx === -1) return;
+        const h = db.stockHistory[idx];
+        db.stockHistory.splice(idx, 1);
+        audit(`حذف جرد ${h.item} (+${h.qty} بمبلغ ${Math.round(h.total).toLocaleString()})`);
+        save();
+        toast('تم حذف الجرد وتسجيله في المراقبة');
+      });
+    });
+  }
+
+  function render(){
+    updateRoleBadge();
+    $('st_fuel').textContent = (Math.round(db.items.fuel.stock * 2) / 2);
+    $('st_diesel').textContent = (Math.round(db.items.diesel.stock * 2) / 2);
+    $('st_gas').textContent = Number(db.items.gas.stock.toFixed(2));
+    $('profitToday').textContent = Math.round(db.profitToday).toLocaleString();
+    $('cashBox').textContent = Math.round(db.cash).toLocaleString();
+    const openDebts = db.debts.filter(d => d.rem > 0);
+    const sumDebt = openDebts.reduce((a,b)=>a+b.rem, 0);
+    $('debtBox').textContent = Math.round(sumDebt).toLocaleString();
+    $('debtCount').textContent = openDebts.length + ' دين متبقي';
+    syncSaleMode();
+    renderQuickChips();
+    calcSale();
+    renderPartnerPrices();
+    renderDebts();
+    renderReport();
+    renderMgr();
+  }
+
+  function commitSale(forceDebt){
+    const c = getSaleCalc(forceDebt);
+    if(c.qty <= 0) return toast('أدخل كمية أو مبلغ صحيح', true);
+    if(c.qty > c.it.stock) return toast('الكمية أكبر من المخزون المتوفر', true);
+
+    if(c.k === 'gas') c.it.stock = Number((c.it.stock - c.qty).toFixed(2));
+    else c.it.stock = Math.max(0, Math.round((c.it.stock - c.qty) * 2) / 2);
+
+    db.cash += c.cashIn;
+    db.profitToday += c.profit;
+    db.salesToday += c.saleAfterDisc;
+
+    if(c.debt > 0){
+      db.debts.push({ id: Date.now() + Math.random(), item: c.it.name, qty: c.qty, rem: c.debt, note: $('s_note').value.trim() });
+    }
+    audit(`بيع ${c.qty} ${c.it.name} | أصلي ${Math.round(c.gross).toLocaleString()} | خصم ${Math.round(c.effectiveDisc).toLocaleString()} | مبيع ${Math.round(c.saleAfterDisc).toLocaleString()} | كاش ${Math.round(c.cashIn).toLocaleString()}${c.debt>0?' | دين '+Math.round(c.debt).toLocaleString():''}`);
+
+    $('s_qty').value = '';
+    $('s_line_price').value = '';
+    $('s_paid').value = '';
+    $('s_note').value = '';
+    discount = 0;
+    document.querySelectorAll('#disc_chips .chip').forEach((ch,i)=>ch.classList.toggle('on', i===0));
+    save();
+    toast(c.debt > 0 ? `تم البيع وتسجيل ${Math.round(c.debt).toLocaleString()} دين` : 'تم البيع بنجاح');
+  }
+
+  function previewBatch(){
+    const it = db.items[$('b_item').value];
+    const qty = parseFloat($('b_qty').value) || 0;
+    const tot = parseFloat($('b_total').value) || 0;
+    const avg = (it.stock + qty) > 0 ? ((it.stock * it.avgCost) + tot) / (it.stock + qty) : (qty > 0 && tot > 0 ? tot / qty : 0);
+    $('b_avg_preview').textContent = Math.round(avg).toLocaleString();
+  }
+
+  document.querySelectorAll('.tab, .subtab').forEach(t=>t.addEventListener('click', ()=>showTab(t.dataset.tab)));
+
+  $('mgrBtn').addEventListener('click', ()=>{
+    if(mgrUnlocked){
+      mgrUnlocked = false;
+      audit('قفل وضع المدير');
+      save();
+      showTab('sell');
+      toast('تم قفل وضع المدير');
+      return;
+    }
+    if(!requirePin('دخول المدير')) return;
+    audit('فتح وضع المدير');
+    save();
+    showTab('mgr');
+  });
+
+  $('openMgrFromReport').addEventListener('click', ()=>{
+    if(!requirePin('لوحة المدير والمراقبة')) return;
+    audit('فتح لوحة المدير والمراقبة');
+    save();
+    showTab('mgr');
+  });
+
+  $('lockMgrBtn').addEventListener('click', ()=>{
+    mgrUnlocked = false;
+    audit('قفل وضع المدير');
+    save();
+    showTab('sell');
+  });
+
+  $('resetBtn').addEventListener('click', ()=>{
+    if(!requirePin('تصفير التطبيق')) return;
+    if(!confirm('تأكيد تصفير كل البيانات؟')) return;
+    const prevLogs = db.logs.slice();
+    db = defaultDb();
+    db.logs = prevLogs;
+    audit('تصفير كامل لبيانات التطبيق');
+    save();
+    toast('تم التصفير');
+  });
+
+  $('clearLogsBtn').addEventListener('click', ()=>{
+    if(!requirePin('مسح سجل المراقبة')) return;
+    if(!confirm('تأكيد مسح سجل المراقبة؟')) return;
+    db.logs = [{ txt: '[المدير] تم مسح سجل المراقبة السابق', t: nowStamp() }];
+    save();
+    toast('تم مسح السجل');
+  });
+
+  document.querySelectorAll('#disc_chips .chip').forEach(ch=>{
+    ch.addEventListener('click', ()=>{
+      document.querySelectorAll('#disc_chips .chip').forEach(x=>x.classList.remove('on'));
+      ch.classList.add('on');
+      discount = Number(ch.dataset.d) || 0;
+      calcSale();
+    });
+  });
+
+  $('s_item').addEventListener('change', ()=>{
+    $('s_qty').value = '';
+    $('s_line_price').value = '';
+    $('s_paid').value = '';
+    syncSaleMode();
+    renderQuickChips();
+    calcSale();
+  });
+  $('s_qty').addEventListener('input', onQtyChange);
+  $('s_line_price').addEventListener('input', onLinePriceChange);
+  $('s_paid').addEventListener('input', calcSale);
+  $('doSale').addEventListener('click', ()=>commitSale(false));
+  $('doDebtFull').addEventListener('click', ()=>commitSale(true));
+
+  $('doCash').addEventListener('click', ()=>{
+    const amt = parseFloat($('c_amt').value);
+    if(!amt || amt <= 0) return toast('أدخل مبلغاً صحيحاً', true);
+    const type = $('c_type').value;
+    const note = $('c_note').value.trim();
+    const label = $('c_type').options[$('c_type').selectedIndex].text;
+    if(type === 'deposit') db.cash += amt;
+    else {
+      db.cash -= amt;
+      if(type === 'expense') db.expensesToday += amt;
+    }
+    audit(`${label} من الكاش: ${Math.round(amt).toLocaleString()} ${note ? '('+note+')' : ''} | الكاش بعد العملية: ${Math.round(db.cash).toLocaleString()}`);
+    $('c_amt').value = '';
+    $('c_note').value = '';
+    save();
+    toast('تم تنفيذ العملية');
+  });
+
+  ['b_item','b_qty','b_total','b_source'].forEach(id=>$(id).addEventListener('input', previewBatch));
+  $('b_source').addEventListener('change', previewBatch);
+  $('doBatch').addEventListener('click', ()=>{
+    const k = $('b_item').value;
+    const it = db.items[k];
+    const src = $('b_source').value;
+    const qty = parseFloat($('b_qty').value) || 0;
+    const tot = parseFloat($('b_total').value) || 0;
+    if(qty <= 0) return toast('أدخل الكمية', true);
+    if(src === 'cash' && tot <= 0) return toast('أدخل المبلغ الكلي للشراء الجديد', true);
+    const effectiveCost = Math.max(0, tot);
+    const newQty = it.stock + qty;
+    if(effectiveCost > 0){
+      it.avgCost = ((it.stock * it.avgCost) + effectiveCost) / newQty;
+    }
+    it.stock = k === 'gas' ? Number(newQty.toFixed(2)) : (Math.round(newQty * 2) / 2);
+    if(src === 'cash'){
+      db.cash -= effectiveCost;
+    }
+    const srcLabel = src === 'opening' ? 'موجود سابق/جرد افتتاحي' : 'شراء من الكاش';
+    db.stockHistory.unshift({ id: Date.now()+Math.random(), item: it.name, qty, total: effectiveCost, avgAfter: it.avgCost, by: actor(), t: nowStamp(), source: srcLabel });
+    audit(`تعبئة مخزون ${it.name} (+${qty}) [${srcLabel}] بمبلغ ${Math.round(effectiveCost).toLocaleString()} | المتوسط الجديد: ${Math.round(it.avgCost).toLocaleString()}`);
+    $('b_qty').value = '';
+    $('b_total').value = '';
+    previewBatch();
+    save();
+    toast(src === 'opening' ? 'تمت إضافة الموجود السابق بدون خصم من الكاش' : 'تمت إضافة المخزون وخصمه من الكاش');
+  });
+
+  $('savePartnerPrices').addEventListener('click', ()=>{
+    Object.keys(db.items).forEach(k=>{
+      const oldS = db.items[k].sell;
+      const newS = parseFloat($('psell_'+k).value);
+      if(!isNaN(newS) && newS > 0 && newS !== oldS){
+        db.items[k].sell = newS;
+        audit(`تعديل سعر مبيع ${db.items[k].name} من ${oldS.toLocaleString()} إلى ${newS.toLocaleString()}`);
+      }
+    });
+    save();
+    toast('تم حفظ أسعار المبيع');
+  });
+
+  $('closeDay').addEventListener('click', ()=>{
+    if(!requirePin('تقفيل اليوم')) return;
+    if(!confirm('تقفيل اليوم وتصفير عداد اليوم؟')) return;
+    audit(`تقفيل اليوم | مبيعات ${Math.round(db.salesToday).toLocaleString()} | مصاريف ${Math.round(db.expensesToday).toLocaleString()} | ربح ${Math.round(db.profitToday).toLocaleString()}`);
+    db.profitToday = 0;
+    db.salesToday = 0;
+    db.expensesToday = 0;
+    save();
+    toast('تم تقفيل اليوم');
+  });
+
+  $('exportBtn').addEventListener('click', ()=>{
+    audit('تصدير نسخة احتياطية JSON');
+    save();
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'waslat-benzin-backup.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  $('importBtn').addEventListener('click', ()=>$('importFile').click());
+  $('importFile').addEventListener('change', (e)=>{
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try {
+        const parsed = JSON.parse(reader.result);
+        db = Object.assign(defaultDb(), parsed);
+        audit(`استيراد نسخة احتياطية (${file.name})`);
+        save();
+        toast('تم استيراد النسخة بنجاح');
+      } catch(_){
+        toast('ملف النسخة غير صالح', true);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  render();
+  previewBatch();
+
+  // --- Firebase Realtime Database Live Sync (with localStorage fallback) ---
+  const FB_CFG_KEY = 'waslat_benzin_fb_cfg_v1';
+  const FB_ROOM_KEY = 'waslat_benzin_fb_room_v1';
+  let fbDbRef = null;
+  let remoteApplying = false;
+  let lastLocalWriteAt = 0;
+
+  function loadFbSettings(){
+    let cfg = null, room = 'waslat-benzin-main';
+    try {
+      const r = localStorage.getItem(FB_ROOM_KEY);
+      if(r && r.trim()) room = r.trim();
+      const raw = localStorage.getItem(FB_CFG_KEY);
+      if(raw) cfg = JSON.parse(raw);
+    } catch(_){}
+    return { cfg, room };
+  }
+
+  function setSyncUi(state, detail){
+    const el = $('syncStatusText');
+    const lbl = $('syncRoomLabel');
+    if(!el) return;
+    if(state === 'live'){
+      el.textContent = 'متصل ومزامنة فورية';
+      el.className = 'badge sync-on';
+      lbl.textContent = detail ? ' (' + detail + ')' : '';
+    } else if(state === 'err'){
+      el.textContent = 'خطأ اتصال — يعمل محلياً';
+      el.className = 'badge sync-off';
+      lbl.textContent = detail ? ' (' + detail + ')' : '';
+    } else {
+      el.textContent = 'وضع محلي (غير مربوط)';
+      el.className = 'badge';
+      lbl.textContent = '';
+    }
+  }
+
+  function loadScriptOnce(src){
+    return new Promise((resolve, reject)=>{
+      if(document.querySelector('script[src="'+src+'"]')) return resolve();
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function initFirebaseSync(forcePushInitial){
+    const { cfg, room } = loadFbSettings();
+    if(!cfg || !cfg.databaseURL){
+      fbDbRef = null;
+      setSyncUi('off');
+      return;
+    }
+    try {
+      await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      await loadScriptOnce('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
+      const appName = 'waslat_sync_app';
+      const existing = window.firebase.apps.find(a => a.name === appName);
+      const app = existing || window.firebase.initializeApp(cfg, appName);
+      const rtdb = window.firebase.database(app);
+      fbDbRef = rtdb.ref('rooms/' + room + '/db');
+
+      fbDbRef.off();
+      fbDbRef.on('value', (snap)=>{
+        const val = snap.val();
+        if(!val){
+          if(forcePushInitial){
+            fbDbRef.set({ data: db, updatedAt: Date.now(), actor: actor() });
+          }
+          return;
+        }
+        const remoteDb = val.data || val;
+        if(Date.now() - lastLocalWriteAt < 700 && val.actor === actor()) return;
+        remoteApplying = true;
+        db = Object.assign(defaultDb(), remoteDb);
+        memStore = db;
+        try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
+        render();
+        remoteApplying = false;
+      }, (err)=>{
+        setSyncUi('err', err && err.code ? err.code : 'تحقق من القواعد');
+      });
+
+      setSyncUi('live', room);
+      if(forcePushInitial){
+        pushToFirebase();
+      }
+    } catch(_){
+      setSyncUi('err', 'تعذر تحميل SDK');
+    }
+  }
+
+  function pushToFirebase(){
+    if(!fbDbRef || remoteApplying) return;
+    lastLocalWriteAt = Date.now();
+    fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() })
+      .then(()=>toast('تمت المزامنة السحابية'))
+      .catch(()=>setSyncUi('err', 'فشل الرفع'));
+  }
+
+  const origSave = save;
+  save = function(){
+    origSave();
+    if(!remoteApplying && fbDbRef){
+      lastLocalWriteAt = Date.now();
+      fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: actor() })
+        .catch(()=>setSyncUi('err', 'فشل الحفظ السحابي'));
+    }
+  };
+
+  function fillSyncEditor(){
+    const { cfg, room } = loadFbSettings();
+    if($('fb_room')) $('fb_room').value = room;
+    if($('fb_config_json')) $('fb_config_json').value = cfg ? JSON.stringify(cfg, null, 2) : '';
+  }
+
+  $('openSyncBtn')?.addEventListener('click', ()=>{
+    if(!requirePin('إعدادات Firebase')) return;
+    showTab('mgr');
+    fillSyncEditor();
+  });
+
+  $('forcePushBtn')?.addEventListener('click', ()=>{
+    if(!fbDbRef){
+      toast('اربط Firebase أولاً من لوحة المدير', true);
+      return;
+    }
+    pushToFirebase();
+  });
+
+  $('saveFbConfigBtn')?.addEventListener('click', ()=>{
+    if(!requirePin('حفظ إعدادات Firebase')) return;
+    const room = ($('fb_room').value || 'waslat-benzin-main').trim();
+    let cfg;
+    try {
+      cfg = JSON.parse($('fb_config_json').value);
+    } catch(_){
+      return toast('صيغة JSON غير صحيحة', true);
+    }
+    if(!cfg || !cfg.databaseURL){
+      return toast('يجب تضمين databaseURL في إعدادات Firebase', true);
+    }
+    try {
+      localStorage.setItem(FB_ROOM_KEY, room);
+      localStorage.setItem(FB_CFG_KEY, JSON.stringify(cfg));
+    } catch(_){}
+    audit('تحديث إعدادات Firebase للغرفة: ' + room);
+    initFirebaseSync(true);
+    toast('تم حفظ وتفعيل المزامنة الفورية');
+  });
+
+  $('clearFbConfigBtn')?.addEventListener('click', ()=>{
+    if(!requirePin('فصل Firebase')) return;
+    try {
+      localStorage.removeItem(FB_CFG_KEY);
+      localStorage.removeItem(FB_ROOM_KEY);
+    } catch(_){}
+    if(fbDbRef) fbDbRef.off();
+    fbDbRef = null;
+    setSyncUi('off');
+    fillSyncEditor();
+    toast('تم فصل Firebase والعودة للوضع المحلي');
+  });
+
+  fillSyncEditor();
+  initFirebaseSync(false);
+
+})();
+</script>
+</body>
+</html>
