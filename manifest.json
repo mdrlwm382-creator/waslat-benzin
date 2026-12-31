@@ -1,0 +1,13 @@
+{
+  "background_color": "#ffffff",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "Waslat Benzin",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "WaslatBenzin",
+  "start_url": "/",
+  "theme_color": "#0b0f17",
+  "id": "WASLAT-BEZIN",
+  "description": "ادارة البسطة والمخزون والمزامنة"
+}
