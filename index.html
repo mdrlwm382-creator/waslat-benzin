@@ -966,8 +966,13 @@
     for(const op of q){
       try {
         await fbOpsRef.child(op.opId).set(op);
+        await fbDbRef.transaction(() => ({
+          data: db,
+          updatedAt: Date.now(),
+          actor: op.actor,
+          lastOpId: op.opId
+        }));
         lastLocalWriteAt = Date.now();
-        await fbDbRef.set({ data: db, updatedAt: lastLocalWriteAt, actor: op.actor, lastOpId: op.opId });
       } catch(_){
         remaining.push(op);
       }
@@ -997,6 +1002,10 @@
         const val = snap.val();
         if(!val || !val.data || remoteApplying) return;
         if(Date.now() - lastLocalWriteAt < 1200) return;
+        if(loadQueue().length > 0){
+          flushQueueToFirebase();
+          return;
+        }
         remoteApplying = true;
         db = Object.assign(defaultDb(), val.data);
         memStore = db;
@@ -1061,6 +1070,18 @@
       await flushQueueToFirebase();
     }
     toast('تمت محاولة الرفع');
+  });
+
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'hidden'){
+      memStore = db;
+      try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
+      if(navigator.onLine) flushQueueToFirebase();
+    }
+  });
+  window.addEventListener('pagehide', ()=>{
+    memStore = db;
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(_){}
   });
 
   window.addEventListener('online', ()=>{ updateNetBadge(); initFirebaseSync(false); });
