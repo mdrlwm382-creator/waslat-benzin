@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.mdrlwm382_creator.twa",
+        "sha256_cert_fingerprints": ["09:95:4E:A4:2C:10:AE:6B:68:99:BC:25:7E:0F:ED:DF:50:30:CE:56:4B:8A:1C:AA:79:5B:AA:E7:FF:64:A1:4F"]
+      }
+    }]
